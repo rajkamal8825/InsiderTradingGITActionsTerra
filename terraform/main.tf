@@ -16,7 +16,7 @@ terraform {
 }
 
 provider "aws" {
-  region = "us-east-1"  # replace with your AWS region
+  region = "us-east-1" # replace with your AWS region
 }
 
 resource "aws_iam_role" "lambda_exec_role" {
@@ -77,8 +77,8 @@ resource "aws_lambda_function" "insidertradinglambda" {
   memory_size   = 256
   timeout       = 60
 
-  filename      = "../lambda_function_payload.zip"
+  filename         = "../lambda_function_payload.zip"
   source_code_hash = filebase64sha256("../lambda_function_payload.zip")
 
-  role          = aws_iam_role.lambda_exec_role.arn
+  role = aws_iam_role.lambda_exec_role.arn
 }
