@@ -52,7 +52,6 @@ jobs:
     needs: refresh-csv
     if: needs.refresh-csv.outputs.changed == 'true'
     permissions:
-      id-token: write
       contents: read
     uses: ./.github/workflows/main.yml
     with:

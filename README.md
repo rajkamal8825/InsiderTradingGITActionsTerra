@@ -44,7 +44,7 @@ The system scrapes data from OpenInsider, processes it, and sends formatted repo
 
 ### 1. Configure AWS Credentials
 
-Configure `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets (and optional `AWS_REGION` variable, defaults to `us-east-1`) in GitHub Actions. If `AWS_ROLE_TO_ASSUME` is set, the deploy workflow automatically switches to GitHub OIDC instead of static access keys.
+Configure `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets (and optional `AWS_REGION` variable, defaults to `us-east-1`) in GitHub Actions.
 
 ### 2. Running Tests Locally
 
@@ -102,4 +102,4 @@ python scripts/refresh_nasdaq_screener.py --output src/nasdaq_screener_largeandm
 
 This will fetch data from NASDAQ API and filter companies with market cap >= $2B.
 
-The NASDAQ screener data is automatically refreshed monthly using the GitHub Actions workflow `.github/workflows/refresh-nasdaq-screener.yml` on the 1st of every month at 06:00 UTC. This workflow can also be manually triggered via GitHub Actions UI. When `src/nasdaq_screener_largeandmedium.csv` changes, it automatically triggers `.github/workflows/main.yml` via `workflow_call` to validate and redeploy the Lambda (using `AWS_ROLE_TO_ASSUME` OIDC if set, otherwise `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`).
+The NASDAQ screener data is automatically refreshed monthly using the GitHub Actions workflow `.github/workflows/refresh-nasdaq-screener.yml` on the 1st of every month at 06:00 UTC. This workflow can also be manually triggered via GitHub Actions UI. When `src/nasdaq_screener_largeandmedium.csv` changes, it automatically triggers `.github/workflows/main.yml` via `workflow_call` to validate and redeploy the Lambda using `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
