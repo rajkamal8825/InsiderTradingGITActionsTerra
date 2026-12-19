@@ -38,55 +38,41 @@ The system scrapes data from OpenInsider, processes it, and sends formatted repo
 
 - AWS Account with appropriate permissions
 - Terraform installed locally
-- Python 3.8+
-- AWS CLI configured with credentials
+- Python 3.13 installed locally for building the deployment package
 
 ## Setup Instructions
 
 ### 1. Configure AWS Credentials
 
-Update `terraform/var.tf` with your AWS credentials:
-```hcl
-variable "AWS_ACCESS_KEY_ID" {
-  default = "your-access-key"
-}
+Configure `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets (and optional `AWS_REGION` variable, defaults to `us-east-1`) in GitHub Actions.
 
-variable "AWS_SECRET_ACCESS_KEY" {
-  default = "your-secret-key"
-}
-```
+### 2. Running Tests Locally
 
-### 2. Create Lambda Deployment Package
+Run tests with pytest:
 
-From the project root:
 ```bash
-cd src
-pip install -r requirements.txt -t .
-zip -r ../lambda_function_payload.zip .
+pytest -v
 ```
 
-### 3. Deploy with Terraform
+### 3. Building Deployment Package
+
+Build the deployment package using the provided script:
+
+```bash
+# Build the package for ARM64 architecture
+python -m pip install --platform manylinux2014_aarch64 --implementation cp --python-version 3.13 --only-binary=:all: --target build/ -r src/requirements.txt
+cp src/lambda_function.py build/
+cp src/nasdaq_screener_largeandmedium.csv build/
+cd build && zip -r ../lambda_function_payload.zip .
+```
+
+### 4. Deploy with Terraform
 
 ```bash
 cd terraform
 terraform init
-terraform plan
-terraform apply
+terraform apply -auto-approve
 ```
-
-## Configuration
-
-### Recipients
-Edit `src/lambda_function.py` to add email recipients (line ~14):
-```python
-recipients = ["email1@example.com", "email2@example.com"]
-```
-
-### Screening Parameters
-Modify the OpenInsider URL parameters in `lambda_function.py` to customize:
-- `fd=3`: Days back to search (3 days)
-- Filter thresholds for buy/sell amounts
-- Title filters (CEO, CFO, etc.)
 
 ## AWS Resources Created
 
@@ -103,5 +89,17 @@ Modify the OpenInsider URL parameters in `lambda_function.py` to customize:
 ## Notes
 
 - Requires AWS SES sandbox approval or verified email addresses for sending
-- Lambda runtime uses Python 3.8
+- Lambda runtime is Python 3.13 on ARM64 architecture
 - State file is stored in S3 for remote management
+
+## Refreshing NASDAQ Screener Data
+
+To refresh the NASDAQ screener data used by the application:
+
+```bash
+python scripts/refresh_nasdaq_screener.py --output src/nasdaq_screener_largeandmedium.csv
+```
+
+This will fetch data from NASDAQ API and filter companies with market cap >= $2B.
+
+The NASDAQ screener data is automatically refreshed monthly using the GitHub Actions workflow `.github/workflows/refresh-nasdaq-screener.yml` on the 1st of every month at 06:00 UTC. This workflow can also be manually triggered via GitHub Actions UI. When `src/nasdaq_screener_largeandmedium.csv` changes, it automatically triggers `.github/workflows/main.yml` via `workflow_call` to validate and redeploy the Lambda using `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
