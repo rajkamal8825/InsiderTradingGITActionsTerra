@@ -1,63 +1,98 @@
 name: Deploy to AWS Lambda
 
 on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref or SHA to check out (defaults to triggering SHA)"
+        required: false
+        type: string
+        default: ""
 
 jobs:
-  deploy:
+  validate:
     runs-on: ubuntu-latest
-
     steps:
     - name: Checkout code
-      uses: actions/checkout@v2
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.ref || github.sha }}
 
     - name: Set up Python
-      uses: actions/setup-python@v2
+      uses: actions/setup-python@v5
       with:
-        python-version: 3.8
+        python-version: "3.13"
 
     - name: Install dependencies
       run: |
-        python -m pip install --upgrade pip
-        cd src
-        pip install --target ./ -r requirements.txt
+        pip install --upgrade pip
+        pip install -r requirements-dev.txt
+        pip install -r src/requirements.txt
+
+    - name: Run tests
+      run: pytest -v
+
+    - name: Set up Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: "1.9.8"
+
+    - name: Terraform fmt
+      run: terraform fmt -check -recursive
+
+    - name: Terraform validate
+      run: |
+        python -c "import zipfile; zipfile.ZipFile('lambda_function_payload.zip', 'w').close()"
+        terraform -chdir=terraform init -backend=false
+        terraform -chdir=terraform validate
+
+  deploy:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.ref || github.sha }}
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+
+    - name: Install dependencies for AL2023 arm64
+      run: |
+        pip install --platform manylinux2014_aarch64 --implementation cp --python-version 3.13 --only-binary=:all: --target build/ -r src/requirements.txt
+        cp src/lambda_function.py build/
+        cp src/nasdaq_screener_largeandmedium.csv build/
 
     - name: Zip the code
       run: |
-        cd src
+        cd build
         zip -r ../lambda_function_payload.zip .
 
     - name: Set up Terraform
-      uses: hashicorp/setup-terraform@v1
-      env:
-        TF_VAR_AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        TF_VAR_AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: "1.9.8"
 
-    - name: Initialize Terraform
-      run: terraform init
-      working-directory: ./terraform
-      env:
-        TF_VAR_AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        TF_VAR_AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+        aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
 
-    - name: Plan Terraform configuration
-      run: terraform plan
-      working-directory: ./terraform
-      env:
-        TF_VAR_AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        TF_VAR_AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    - name: Terraform init
+      run: terraform -chdir=terraform init
 
-    - name: Apply Terraform configuration
-      run: terraform apply -auto-approve
-      working-directory: ./terraform
-      env:
-        TF_VAR_AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        TF_VAR_AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    - name: Terraform apply
+      run: terraform -chdir=terraform apply -auto-approve

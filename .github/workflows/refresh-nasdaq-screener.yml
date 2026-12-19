@@ -1,0 +1,60 @@
+name: Refresh NASDAQ Screener CSV
+
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      min_market_cap:
+        description: "Minimum market cap (default: 2000000000)"
+        required: false
+        default: "2000000000"
+        type: string
+
+jobs:
+  refresh-csv:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+      commit_sha: ${{ steps.commit.outputs.commit_sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -r src/requirements.txt -r requirements-dev.txt
+      - name: Run NASDAQ screener refresh
+        run: |
+          python scripts/refresh_nasdaq_screener.py --min-market-cap "${{ github.event.inputs.min_market_cap || '2000000000' }}" --min-rows 500 --output src/nasdaq_screener_largeandmedium.csv
+      - name: Run tests
+        run: |
+          pytest -v tests/
+      - name: Commit changes if any
+        id: commit
+        run: |
+          if git diff --quiet src/nasdaq_screener_largeandmedium.csv; then
+            echo "No changes to NASDAQ screener CSV."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/nasdaq_screener_largeandmedium.csv
+          git commit -m "chore(data): refresh NASDAQ large/mid-cap screener CSV"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: refresh-csv
+    if: needs.refresh-csv.outputs.changed == 'true'
+    permissions:
+      id-token: write
+      contents: read
+    uses: ./.github/workflows/main.yml
+    with:
+      ref: ${{ needs.refresh-csv.outputs.commit_sha }}
+    secrets: inherit
