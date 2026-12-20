@@ -1,5 +1,7 @@
 # AWS Lambda Insider Trading Screener - Audit Report
 
+> **Status: Resolved (2026-12-20)** — All findings in this historical pre-modernization audit have been remediated, deployed to AWS via Terraform + GitHub Actions, and verified read-only (`--profile antigravity-ro`). See [UPGRADE_PLAN.md](./UPGRADE_PLAN.md) and [README.md](./README.md) for the finalized state.
+
 ## 1. Repo File Inventory
 
 ### Terraform
@@ -51,7 +53,7 @@
 
 ## 5. Compiled Native Dependencies or Bundled Packages
 
-- **Native Dependencies**: `pandas` (requires compilation on Amazon Linux 202, not compatible with Amazon Linux 2023)
+- **Native Dependencies**: `pandas` (compiled for Amazon Linux 2, needs rebuild for Amazon Linux 2023 `arm64`)
 - **Bundled Packages**: `pandas` (bundled via pip install) - requires rebuild for Amazon Linux 2023 compatibility
 
 ## 6. Missing Unit Tests or Linting

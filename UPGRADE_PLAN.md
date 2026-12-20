@@ -2,6 +2,18 @@
 
 Contract derived strictly from `AUDIT.md` for `/Users/rajkamal/Documents/python/insidetrading/InsiderTradingGITActionsTerra`.
 
+## Execution Status & Final Deviations (Completed 2026-12-20)
+
+All items below have been executed and deployed via GitHub Actions, with the following finalized decisions:
+- **Lambda Sizing**: Deployed on `python3.13` / `arm64` with **`512 MB` memory** and **`900s` timeout** (bumped from initial `256 MB` / `60s` after legacy CloudWatch logs showed `~129s` runtime and `147 MB` peak memory across ~2,069 tickers).
+- **CI/CD Auth**: Uses existing `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` GitHub Actions secrets directly (OIDC deferred because no IAM OIDC role exists). Unused `terraform/var.tf` was removed.
+- **NASDAQ Universe Automation**: Added `scripts/refresh_nasdaq_screener.py` (with `--min-rows 500` overwrite guard), refreshed `src/nasdaq_screener_largeandmedium.csv` (`2,080` companies, `2,069` alphanumeric), and added monthly `.github/workflows/refresh-nasdaq-screener.yml` (`cron: "0 6 1 * *"`) chained to `.github/workflows/main.yml` via `workflow_call` whenever the CSV changes.
+- **Terraform Consolidation & Cleanup (via GitHub Actions)**:
+  - Imported `InsiderTradingSchedule` (`cron(0 23 ? * MON-FRI *)`) and its target into Terraform state, cutting over to `insidertradinglambdaterra`.
+  - Added `aws_lambda_permission.allow_eventbridge` and `aws_cloudwatch_log_group.lambda_logs` (`14`-day retention).
+  - Imported and destroyed unmanaged legacy duplicates (`insidertradinglambda`, `insidertradinglambdarole` + attachments, `/aws/lambda/insidertradinglambda`) and unused 2022–2023 IoT/API leftovers (`sendSMS`, `sendSMS-role-ha0dm48t` + custom policy, `detect_high_temp` IoT rule, `/aws/lambda/sendSMS`, `/aws/lambda/API-Python-Test`, `/aws/lambda/first-iot-raj`).
+- **Verification**: `pytest -v` passes (`12` mocked unit tests, zero live AWS/HTTP calls); post-deployment state verified read-only using `aws --profile antigravity-ro`.
+
 ## 1. Target Runtime & Architecture
 - **Lambda Runtime**: `python3.13` (Amazon Linux 2023)
 - **Architecture**: `arm64`
