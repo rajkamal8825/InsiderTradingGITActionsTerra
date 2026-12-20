@@ -76,8 +76,10 @@ terraform apply -auto-approve
 
 ## AWS Resources Created
 
-- **Lambda Function**: `insidertradinglambdaterra` - Runs the insider trade analysis
-- **IAM Role**: `lambda_exec_role` - Provides Lambda execution and SES permissions
+- **Lambda Function**: `insidertradinglambdaterra` - Runs the insider trade analysis (`python3.13`, `arm64`, `512 MB`, `900s` timeout)
+- **IAM Role & Inline Policy**: `lambda_exec_role` / `lambda_exec_policy` - Least-privilege CloudWatch Logs and SES send permissions
+- **EventBridge Schedule**: `InsiderTradingSchedule` (`cron(0 23 ? * MON-FRI *)`) - Triggers `insidertradinglambdaterra` via `AllowExecutionFromEventBridge` Lambda permission
+- **CloudWatch Log Group**: `/aws/lambda/insidertradinglambdaterra` - 14-day retention
 - **S3 State Backend**: `insidertradingstatefile` - Stores Terraform state
 
 ## Dependencies
@@ -89,7 +91,7 @@ terraform apply -auto-approve
 ## Notes
 
 - Requires AWS SES sandbox approval or verified email addresses for sending
-- Lambda runtime is Python 3.13 on ARM64 architecture
+- Lambda runtime is Python 3.13 on ARM64 architecture (512 MB memory, 900s timeout)
 - State file is stored in S3 for remote management
 
 ## Refreshing NASDAQ Screener Data
