@@ -75,7 +75,7 @@ resource "aws_lambda_function" "insidertradinglambda" {
   runtime       = "python3.13"
   architectures = ["arm64"]
   memory_size   = 256
-  timeout       = 60
+  timeout       = 900
 
   filename         = "../lambda_function_payload.zip"
   source_code_hash = filebase64sha256("../lambda_function_payload.zip")
