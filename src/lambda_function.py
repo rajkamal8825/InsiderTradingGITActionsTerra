@@ -43,7 +43,9 @@ def lambda_handler(event, context):
                 insider1 = insider1[-3] if len(insider1) > 2 else pd.DataFrame()
                 
                 if not insider1.empty:
-                    insider = pd.concat([insider, insider1], ignore_index=True)
+                    insider1.columns = insider1.columns.astype(str).str.replace('\xa0', ' ', regex=False)
+                    if 'Ticker' in insider1.columns:
+                        insider = pd.concat([insider, insider1], ignore_index=True)
                     
             except Exception as e:
                 print(f"Error processing company {company}: {e}")
@@ -52,10 +54,21 @@ def lambda_handler(event, context):
         # Process the data if we have data
         if not insider.empty:
             # Normalize non-breaking spaces in OpenInsider HTML headers
-            insider.columns = insider.columns.str.replace('\xa0', ' ', regex=False)
-            # Clean up the data
-            insider['Value'] = insider['Value'].astype(str).str.replace(r'[\$,]', '', regex=True).astype(int)
-            insider['Price'] = insider['Price'].astype(str).str.replace(r'[\$,]', '', regex=True).astype(float)
+            insider.columns = insider.columns.astype(str).str.replace('\xa0', ' ', regex=False)
+            # Clean up the data and drop any rows with unparseable Value/Price
+            insider['Value'] = pd.to_numeric(
+                insider['Value'].astype(str).str.replace(r'[\$,]', '', regex=True),
+                errors='coerce'
+            )
+            insider['Price'] = pd.to_numeric(
+                insider['Price'].astype(str).str.replace(r'[\$,]', '', regex=True),
+                errors='coerce'
+            )
+            insider = insider.dropna(subset=['Value', 'Price'])
+            if insider.empty:
+                print("No valid trade rows found after cleaning")
+                return {"message": "No data found"}
+            insider['Value'] = insider['Value'].astype(int)
             insider = insider.sort_values(by=['Value', 'Ticker'], ascending=False)
             
             # Group by ticker and aggregate
@@ -85,7 +98,7 @@ def lambda_handler(event, context):
                 'Value': 'Total$Value',
                 'Price': 'AvgPrice',
                 'Trade Date': 'LatestTradeDate',
- 'Filing Date': 'LatestFilingDate'
+                'Filing Date': 'LatestFilingDate'
             })
             
             # Filter for large sells
@@ -118,6 +131,7 @@ def lambda_handler(event, context):
 <head><h2>Sell:</h2></head>
 <body>
 """ + insidergroupedsell1m.to_html() + """
+</body>
 </html>
 """
             

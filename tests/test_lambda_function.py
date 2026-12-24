@@ -105,3 +105,50 @@ def test_lambda_handler_ses_client_error():
 
     assert mock_ses.send_email.called
     assert "error" in result
+
+
+def test_lambda_handler_skips_non_trade_tables_and_nan_values():
+    mock_ses = MagicMock()
+    mock_ses.send_email.return_value = {"MessageId": "msg-456"}
+    mock_response = MagicMock(text="<html></html>")
+    mock_response.raise_for_status = MagicMock()
+
+    layout_table = pd.DataFrame({0: ["No results"], 1: [""]})
+    trade_table = pd.DataFrame([
+        {
+            "Ticker": "AAPL",
+            "Title": "CEO",
+            "Trade\xa0Type": "P - Purchase",
+            "Trade\xa0Date": "2026-12-22",
+            "Filing\xa0Date": "2026-12-23",
+            "Value": "+$1,200,000",
+            "Price": "$150.00",
+        },
+        {
+            "Ticker": "AAPL",
+            "Title": "Director",
+            "Trade\xa0Type": "P - Purchase",
+            "Trade\xa0Date": "2026-12-22",
+            "Filing\xa0Date": "2026-12-23",
+            "Value": float("nan"),
+            "Price": "$150.00",
+        },
+    ])
+
+    with (
+        patch("lambda_function.pd.read_csv", return_value=pd.DataFrame({"Symbol": ["MSFT", "AAPL"]})),
+        patch("lambda_function.requests.get", return_value=mock_response),
+        patch(
+            "lambda_function.pd.read_html",
+            side_effect=[
+                [layout_table, pd.DataFrame(), pd.DataFrame()],
+                [trade_table, pd.DataFrame(), pd.DataFrame()],
+            ],
+        ),
+        patch("lambda_function.boto3.client", return_value=mock_ses),
+    ):
+        result = lambda_handler({}, {})
+
+    assert result is None
+    assert mock_ses.send_email.call_count == 2
+
